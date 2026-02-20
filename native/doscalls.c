@@ -299,6 +299,31 @@ static int getHFileUnixDescriptor(HFILE h)
     return fd;
 } // getHFileUnixDescriptor
 
+static APIRET errnoToApiRet(const int err, const APIRET default_error)
+{
+    switch (err) {
+        case EACCES: return ERROR_ACCESS_DENIED;
+        case EBADF: return ERROR_INVALID_HANDLE;
+        case EBUSY: return ERROR_ACCESS_DENIED;
+        case EEXIST: return ERROR_ALREADY_EXISTS;
+        case EINVAL: return ERROR_INVALID_PARAMETER;
+        case EIO: return ERROR_ACCESS_DENIED;
+        case EISDIR: return ERROR_ACCESS_DENIED;
+        case ENAMETOOLONG: return ERROR_FILENAME_EXCED_RANGE;
+        case ENOENT: return ERROR_FILE_NOT_FOUND;
+        case ENOMEM: return ERROR_NOT_ENOUGH_MEMORY;
+        case ENOSPC: return ERROR_DISK_FULL;
+        case ENOTDIR: return ERROR_PATH_NOT_FOUND;
+        case EPERM: return ERROR_ACCESS_DENIED;
+        case EROFS: return ERROR_ACCESS_DENIED;
+        case ETXTBSY: return ERROR_ACCESS_DENIED;
+        case EMFILE: return ERROR_TOO_MANY_OPEN_FILES;
+        case ENFILE: return ERROR_TOO_MANY_OPEN_FILES;
+        default: break;
+    } // switch
+    return default_error;
+} // errnoToApiRet
+
 static APIRET DosWrite_implementation(HFILE h, PVOID buf, ULONG buflen, PULONG actual)
 {
     const int fd = getHFileUnixDescriptor(h);
@@ -309,7 +334,7 @@ static APIRET DosWrite_implementation(HFILE h, PVOID buf, ULONG buflen, PULONG a
     const int rc = write(fd, buf, buflen);
     if (rc < 0) {
         *actual = 0;
-        return ERROR_DISK_FULL;  // !!! FIXME: map these errors.
+        return errnoToApiRet(errno, ERROR_DISK_FULL);
     } // if
 
     *actual = (uint32) rc;
@@ -860,24 +885,8 @@ static APIRET doDosOpen(PSZ pszFileName, PHFILE pHf, PULONG pulAction, LONGLONG 
     initHFileInfoFromUnixFd(fd, info);
 
     if (fd == -1) {
-        switch (errno) {
-            case EACCES: return ERROR_ACCESS_DENIED;
-            case EDQUOT: return ERROR_CANNOT_MAKE;
-            case EEXIST: return ERROR_CANNOT_MAKE;
-            case EISDIR: return ERROR_ACCESS_DENIED;
-            case EMFILE: return ERROR_TOO_MANY_OPEN_FILES;
-            case ENFILE: return ERROR_TOO_MANY_OPEN_FILES;
-            case ENAMETOOLONG: return ERROR_FILENAME_EXCED_RANGE;
-            case ENOSPC: return ERROR_DISK_FULL;
-            case ENOMEM: return ERROR_NOT_ENOUGH_MEMORY;
-            case ENOENT: return ERROR_FILE_NOT_FOUND;  // !!! FIXME: could be PATH_NOT_FOUND too, depending on circumstances.
-            case ENOTDIR: return ERROR_PATH_NOT_FOUND;
-            case EPERM: return ERROR_ACCESS_DENIED;
-            case EROFS: return ERROR_ACCESS_DENIED;
-            case ETXTBSY: return ERROR_ACCESS_DENIED;
-            default: return ERROR_OPEN_FAILED;  // !!! FIXME: debug logging about missin errno case.
-        } // switch
-        __builtin_unreachable();
+        if ((errno == EDQUOT) || (errno == EEXIST)) return ERROR_CANNOT_MAKE;
+        return errnoToApiRet(errno, ERROR_OPEN_FAILED);
     } // if
 
     info->flags = fsOpenFlags;
@@ -988,7 +997,7 @@ static APIRET DosRead_implementation(HFILE hFile, PVOID pBuffer, ULONG cbRead, P
 
     const ssize_t br = read(fd, pBuffer, cbRead);
     if (br == -1)
-        return ERROR_INVALID_FUNCTION;  // !!! FIXME: ?
+        return errnoToApiRet(errno, ERROR_INVALID_FUNCTION);
 
     if (pcbActual)
         *pcbActual = (ULONG) br;
@@ -1951,19 +1960,7 @@ static APIRET DosDelete_implementation(PSZ pszFile)
     const int rc = unlink(unixpath);
     free(unixpath);
     if (rc == -1) {
-        switch (errno) {
-            case EACCES: return ERROR_ACCESS_DENIED;
-            case EBUSY: return ERROR_ACCESS_DENIED;
-            case EISDIR: return ERROR_ACCESS_DENIED;
-            case ENAMETOOLONG: return ERROR_FILENAME_EXCED_RANGE;
-            case ENOENT: return ERROR_FILE_NOT_FOUND;  // !!! FIXME: could be PATH_NOT_FOUND too, depending on circumstances.
-            case ENOTDIR: return ERROR_PATH_NOT_FOUND;
-            case EPERM: return ERROR_ACCESS_DENIED;
-            case EROFS: return ERROR_ACCESS_DENIED;
-            case ETXTBSY: return ERROR_ACCESS_DENIED;
-            default: return ERROR_INVALID_PARAMETER;  // !!! FIXME: debug logging about missin errno case.
-        } // switch
-        __builtin_unreachable();
+        return errnoToApiRet(errno, ERROR_INVALID_PARAMETER);
     } // if
 
     return NO_ERROR;
@@ -2971,20 +2968,8 @@ static APIRET DosCreateDir_implementation(PSZ pszDirName, PEAOP2 peaop2)
     const int rc = mkdir(path, 0755);
     free(path);
     if (rc == -1) {
-        switch (errno) {
-            case EACCES: return ERROR_ACCESS_DENIED;
-            case EBUSY: return ERROR_ACCESS_DENIED;
-            case EISDIR: return ERROR_ACCESS_DENIED;
-            case ENAMETOOLONG: return ERROR_FILENAME_EXCED_RANGE;
-            case ENOENT: return ERROR_FILE_NOT_FOUND;  // !!! FIXME: could be PATH_NOT_FOUND too, depending on circumstances.
-            case ENOTDIR: return ERROR_PATH_NOT_FOUND;
-            case EPERM: return ERROR_ACCESS_DENIED;
-            case EROFS: return ERROR_ACCESS_DENIED;
-            case ETXTBSY: return ERROR_ACCESS_DENIED;
-            default: return ERROR_INVALID_PARAMETER;  // !!! FIXME: debug logging about missin errno case.
-        }
-        __builtin_unreachable();
-    }
+        return errnoToApiRet(errno, ERROR_INVALID_PARAMETER);
+    } // if
 
     return NO_ERROR;
 } // DosCreateDir_implementation
@@ -3140,9 +3125,8 @@ APIRET DosSetFileSize(HFILE h, ULONG len)
         return ERROR_INVALID_HANDLE;
 
     if (ftruncate(fd, len) == -1) {
-        FIXME("Set a better error based on errno");
-        return ERROR_DISK_FULL;
-    }
+        return errnoToApiRet(errno, ERROR_DISK_FULL);
+    } // if
     return NO_ERROR;
 } // DosSetFileSize
 
