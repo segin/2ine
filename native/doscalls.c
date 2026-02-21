@@ -2875,17 +2875,31 @@ static APIRET DosSetCurrentDir_implementation(PSZ pszName)
         //  if we're relative, etc.
         snprintf(newpath, buflen, "%s%s%s", oldpath, *oldpath ? "\\" : "", pszName);
 
-        char *ptr = newpath;
-
-        // strip out double '\\' chars.
-        while ( (ptr = strstr(ptr, "\\\\")) != NULL ) {
-            memmove(ptr, ptr + 1, strlen(ptr));
-        }
+        char *dst = newpath;
+        const char *src = newpath;
 
         // trim '\\' char off the start of the string if it exists.
-        if (*newpath == '\\') {
-            memmove(newpath, newpath + 1, strlen(newpath));
+        // strip out double '\\' chars.
+        while (*src == '\\') {
+            src++;
         }
+
+        int last_was_slash = 0;
+        while (*src) {
+            if (*src == '\\') {
+                if (!last_was_slash) {
+                    *dst++ = *src;
+                    last_was_slash = 1;
+                }
+            } else {
+                *dst++ = *src;
+                last_was_slash = 0;
+            }
+            src++;
+        }
+        *dst = '\0';
+
+        char *ptr = newpath;
 
         // strip out "." and ".." dirs.
         char *element = newpath;
