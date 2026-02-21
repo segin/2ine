@@ -23,6 +23,7 @@ LX_NATIVE_MODULE_INIT()
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_sock_errno, "sock_errno", 20),
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_shutdown, "shutdown", 25),
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_sock_init, "sock_init", 26),
+    LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_ioctl, "ioctl", 200),
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_select, "select", 32),
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_gettimeofday, "gettimeofday", 102),
     LX_NATIVE_EXPORT_DIFFERENT_NAME(OS2_inet_addr, "inet_addr", 105),

@@ -48,6 +48,13 @@ static void mapBSDSockAddrIn(const struct sockaddr_in *bsdaddr, OS2_sockaddr *os
     os2addrin->sin_addr.s_addr = bsdaddr->sin_addr.s_addr;
 } // mapBSDSockAddrIn
 
+static int is_a_socket(int fd)
+{
+    int type;
+    socklen_t len = sizeof (type);
+    return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) != -1;
+} // is_a_socket
+
 static int mapOS2MsgFlags(const int os2flags)
 {
     int bsdflags = 0;
@@ -72,7 +79,9 @@ static int mapOS2MsgFlags(const int os2flags)
 int OS2_recv(int sock, void *buf, size_t len, int os2flags)
 {
     TRACE_NATIVE("recv(%d, %p, %d, %d)", sock, buf, (int) len, os2flags);
-    FIXME("this should fail if not a socket"); // otherwise you might be a file descriptor...
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
     return recv(sock, buf, len, mapOS2MsgFlags(os2flags));
 } // OS2_recv
 
@@ -80,7 +89,9 @@ int OS2_connect(int sock, const struct OS2_sockaddr *os2addr, int addrlen)
 {
     TRACE_NATIVE("connect(%d, %p, %d)", sock, os2addr, addrlen);
 
-    FIXME("this should fail if not a socket"); // otherwise you might be a file descriptor...
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
 
     if (os2addr->sa_family != OS2_AF_INET) {
         FIXME("currently demands IPv4 socket");
@@ -95,7 +106,9 @@ int OS2_connect(int sock, const struct OS2_sockaddr *os2addr, int addrlen)
 int OS2_shutdown(int sock, int kind)
 {
     TRACE_NATIVE("shutdown(%d, %d)", sock, kind);
-    FIXME("this should fail if not a socket"); // otherwise you might be a file descriptor...
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
     return shutdown(sock, kind);
 } // OS2_shutdown
 
@@ -125,17 +138,36 @@ int OS2_socket(int os2family, int os2socktype, int protocol)
     return socket(AF_INET, bsdsocktype, 0);
 } // OS2_socket
 
+int OS2_ioctl(int sock, int cmd, void *data, int len)
+{
+    TRACE_NATIVE("ioctl(%d, %d, %p, %d)", sock, cmd, data, len);
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
+
+    if (cmd == 0) {
+        return -1;
+    }
+
+    FIXME("unsupported ioctl command");
+    return -1;
+} // OS2_ioctl
+
 ssize_t OS2_send(int sock, const void *buf, size_t len, int os2flags)
 {
     TRACE_NATIVE("send(%d, %p, %d, %d)", sock, buf, (int) len, os2flags);
-    FIXME("this should fail if not a socket"); // otherwise you might be a file descriptor...
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
     return send(sock, buf, len, mapOS2MsgFlags(os2flags));
 } // OS2_send
 
 int OS2_soclose(int sock)
 {
     TRACE_NATIVE("soclose(%d)", sock);
-    FIXME("this should fail if not a socket"); // otherwise you might close a file descriptor...
+    if (!is_a_socket(sock)) {
+        return -1;
+    }
     return close(sock);
 } // OS2_soclose
 

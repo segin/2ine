@@ -127,6 +127,7 @@ typedef struct OS2_timezone
 #pragma pack(pop)
 
 OS2EXPORT int OS2API OS2_sock_init(void) OS2APIINFO(ord=26,name=sock_init);
+OS2EXPORT int OS2API OS2_ioctl(int sock, int cmd, void *data, int len) OS2APIINFO(ord=200,name=ioctl);
 OS2EXPORT int OS2API OS2_recv(int sock, void *buf, size_t len, int os2flags) OS2APIINFO(ord=10,name=recv);
 OS2EXPORT int OS2API OS2_connect(int sock, const OS2_sockaddr *os2addr, int addrlen) OS2APIINFO(ord=3,name=connect);
 OS2EXPORT int OS2API OS2_shutdown(int sock, int kind) OS2APIINFO(ord=25,name=shutdown);
