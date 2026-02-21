@@ -1282,8 +1282,12 @@ static void *getModuleProcAddrByName(const LxModule *module, const char *name, c
     #endif
 } // getModuleProcAddrByName
 
-static void doFixup(uint8 *page, const sint16 offset, const uint32 finalval, const uint16 finalval2, const uint32 finalsize)
+static int doFixup(uint8 *page, const uint32 pagesize, const sint16 offset, const uint32 finalval, const uint16 finalval2, const uint32 finalsize)
 {
+    if ((offset < 0) || (((uint32)offset) + finalsize > pagesize)) {
+        return 0;
+    } // if
+
     #if 0
     if (finalsize == 6) {
         printf("fixing up %p to 0x%X:0x%X (6 bytes)...\n", page + offset, (uint) finalval2, (uint) finalval);
@@ -1302,15 +1306,14 @@ static void doFixup(uint8 *page, const sint16 offset, const uint32 finalval, con
             *dst1 = (uint32) finalval;
             uint16 *dst2 = (uint16 *) (page + offset + 4);
             *dst2 = (uint16) finalval2;
-            break;
-        } // case
-        default:
-            fprintf(stderr, "BUG! Unexpected fixup final size of %u\n", (uint) finalsize);
-            exit(1);
+        } break;
+        default: return 0;  // should not happen.
     } // switch
+
+    return 1;
 } // doFixup
 
-static void fixupPage(const uint8 *exe, LxModule *lxmod, const LxObjectTableEntry *obj, const uint32 pagenum, uint8 *page)
+static int fixupPage(const uint8 *exe, LxModule *lxmod, const LxObjectTableEntry *obj, const uint32 pagenum, uint8 *page)
 {
     assert(lxmod->is_lx);  // this should only be called from the LX loader.
     const LxHeader *lx = &lxmod->header.lx;
@@ -1523,20 +1526,22 @@ static void fixupPage(const uint8 *exe, LxModule *lxmod, const LxObjectTableEntr
                 const sint16 offset = *((sint16 *) fixup); fixup += 2;
                 if ((srctype & 0xF) == 0x08) {  // self-relative fixup?
                     assert(finalval2 == 0);
-                    doFixup(page, offset, finalval - (((uint32)page)+offset+4), 0, finalsize);
+                    if (!doFixup(page, lx->page_size, offset, finalval - (((uint32)page)+offset+4), 0, finalsize)) return 0;
                 } else {
-                    doFixup(page, offset, finalval, finalval2, finalsize);
+                    if (!doFixup(page, lx->page_size, offset, finalval, finalval2, finalsize)) return 0;
                 } // else
             } // for
         } else {
             if ((srctype & 0xF) == 0x08) {  // self-relative fixup?
                 assert(finalval2 == 0);
-                doFixup(page, srcoffset, finalval - (((uint32)page)+srcoffset+4), 0, finalsize);
+                if (!doFixup(page, lx->page_size, srcoffset, finalval - (((uint32)page)+srcoffset+4), 0, finalsize)) return 0;
             } else {
-                doFixup(page, srcoffset, finalval, finalval2, finalsize);
+                if (!doFixup(page, lx->page_size, srcoffset, finalval, finalval2, finalsize)) return 0;
             } // else
         } // else
     } // while
+
+    return 1;
 } // fixupPage
 
 static int loadLxNameTable(LxModule *lxmod, const uint8 *name_table)
@@ -1953,7 +1958,8 @@ static LxModule *loadLxModule(const char *fname, const uint8 *origexe, uint8 *ex
         uint8 *dst = (uint8 *) retval->mmaps[i].addr;
         const uint32 numPageTableEntries = obj->num_page_table_entries;
         for (uint32 pagenum = 0; pagenum < numPageTableEntries; pagenum++) {
-            fixupPage(exe, retval, obj, pagenum, dst);
+            if (!fixupPage(exe, retval, obj, pagenum, dst))
+                goto loadlx_failed;
             dst += lx->page_size;
         } // for
 
