@@ -692,7 +692,7 @@ APIRET DosGetDateTime(PDATETIME pdt)
     pdt->hours = ltm.tm_hour;
     pdt->minutes = ltm.tm_min;
     pdt->seconds = (ltm.tm_sec == 60) ? 59 : ltm.tm_sec;  // !!! FIXME: I assume OS/2 doesn't support leap seconds...
-    pdt->hundredths = tv.tv_usec / 10000000;  // microseconds to hundreths.
+    pdt->hundredths = tv.tv_usec / 10000;  // microseconds to hundreths.
     pdt->day = ltm.tm_mday;
     pdt->month = ltm.tm_mon + 1;
     pdt->year = ltm.tm_year + 1900;
